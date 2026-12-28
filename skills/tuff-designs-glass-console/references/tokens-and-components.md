@@ -2,6 +2,8 @@
 
 All values were read from `sigma-dashboard/frontend/src/styles/*.css` and `components/*.tsx` on 2026-11-16, at reference commit `108b38f` plus the uncommitted working tree. Production serves `frontend/dist/assets/index-BQK5Y00l.css` (sha256 `0f9a0f4b…`, byte-identical to `GET :8001/assets/index-BQK5Y00l.css`), and its token values match these. Re-read the source before relying on any number.
 
+**Scope.** This file is the *base language*, read from the live app. The **dashboard layer** — liquid-glass chrome, charts and KPI pictures, the brand-accent series palette, the floating phone tab bar and the motion table — comes from an owner-approved redesign that the app does not ship yet, and lives in `dashboard-and-motion.md`. The ambient bubble field lives in `bubbles.md`, and `assets/bubbles.js` is its source of truth. "Re-read the source" applies to this file; it must never be used to revert either of those two.
+
 ## 1. Tokens (`styles/tokens.css`)
 
 | Group | Light | Dark (`prefers-color-scheme: dark`) |
@@ -20,6 +22,7 @@ All values were read from `sigma-dashboard/frontend/src/styles/*.css` and `compo
 | Sigma palette | amber `#ff9a0f`, coral `#ff646a`, rose `#ef638a`, violet `#bc82f3`, azure `#67a7ff`, velvet `#08070d` | same |
 | `--grad-sigma` | `linear-gradient(115deg, amber, coral 34%, violet 67%, azure)` | same |
 | `--grad-cool` / `--grad-warm` | `120deg azure→violet` / `120deg amber→coral` | same |
+| Dashboard layer (added, not in the app's CSS): `--glass-shadow` / `--card-border` / `--card-shadow` / `--sheen` / `--track` / `--axis-pct` / `--axis-count` | `rgba(0,0,0,.12)` / `1px solid rgba(0,0,0,.06)` / `0 8px 24px rgba(0,0,0,.08)` / `rgba(255,255,255,.55)` / `#e5e5ea` / `#0062cc` / `#9a4500` | `rgba(0,0,0,.6)` / `1px solid rgba(255,255,255,.06)` / `0 10px 30px rgba(0,0,0,.42)` / `rgba(255,255,255,.14)` / `#2e2c3a` / `#67a7ff` / `#ff9a0f` |
 
 **Type:** `--font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`. The scale is:
 
@@ -89,6 +92,7 @@ Press feedback is `scale(.94–.97)`. Under `prefers-reduced-motion`, durations 
 | **Empty state** | Centred, at least 160 tall, a lucide `Inbox` 22 icon, secondary text. |
 | **Sheet / dialog** | The overlay is rgba(0,0,0,.4). It is bottom-aligned below 700px and centred at 700px and above. The panel is `.card` + `--shadow-float`, `min(560px,100%)` wide (compact 440) and `max-height: min(88vh,760px)`. Head, body and foot are separated by hairlines, and the foot is sticky. It enters with `sheet-up` (translateY 24 + scale .98). |
 | **Focus** | `:focus-visible` gets a 3px outline of 40% accent at offset 2, radius 12 (`base.css`). Fields use a 2px solid accent outline. |
+| **Ambient bubbles** | Not a component of this file — `assets/bubbles.js` mounted once behind the shell, in the gutters and empty bands. Never behind data. `bubbles.md` |
 | **Bubble orb** | `.sigma-orb`, `--orb` 30 (topbar) or 72 (login). It is a dark sphere `radial-gradient(125% 125% at 38% 30%, #2a2140, #120f1f 62%, #0a0814)` with a glow `0 2px 10px rgba(120,90,210,.38), 0 0 13px rgba(103,167,255,.26)`. `::before` adds 4 radial blobs (coral, azure, violet, amber) plus a conic ramp, under `blur(2px) saturate(140%)` and `mix-blend: screen`, spinning over 15 s. `::after` adds a specular highlight at 33/24 and a white rim at 82–100%. The whole orb breathes `scale 1→1.045` over 5.4 s. |
 | **Login** | Same aurora, plus a vignette `radial-gradient(120% 92% at 50% 32%, transparent 38%, --bg)`. The glass panel is 420 wide, padding 32, radius 20 and `blur(30px)`. It holds the 72px orb, the `--grad-sigma` gradient title (the one gradient-text moment), fields and the hero button. |
 
@@ -97,6 +101,7 @@ Press feedback is `scale(.94–.97)`. Under `prefers-reduced-motion`, durations 
 - The topbar stays a floating pill, `calc(100% − 32px)` wide, with columns `minmax(0,1fr) auto`. Brand and Today are hidden; the nav is icon-only and scrolls horizontally rather than overlapping the actions.
 - Content padding is 16. `view-grid` becomes one column. Stat tiles and cards keep radius 18 and padding 16.
 - Observed in the source harness at 390px: with 9 icon tabs plus the date stepper, the nav column collapses almost to zero. A product with fewer tabs should keep at most 4–5 icon tabs, or move the date control, so that nothing is clipped. This is a layout fit inside the same language, not a new nav pattern.
+- **The approved alternative to squeezing the nav into the topbar** is to move it out: a floating liquid-glass tab bar 16px off the bottom edge with at most five icon-plus-label tabs, leaving the topbar for the brand, search and the avatar. Same material, same capsule, same ≤920 rule — the nav just changes seat. Geometry and touch targets in `dashboard-and-motion.md` §5.
 
 ## 4. Accessibility exceptions
 
@@ -124,7 +129,23 @@ Contrast was computed with WCAG 2.x relative luminance over the token values; th
 
 **Scope the text substitution to every themed subtree, not only `.app-shell`.** Sheets and dialogs (`.sheet-overlay`) are rendered as siblings *after* the shell, so a substitution set only on `.app-shell` misses them, and their light eyebrows, metadata and footer fall back to 3.44. Set it on `.app-shell, .sheet-overlay` (and on any other portal root).
 
-Everything else is kept as the source has it: radii, spacing, type sizes and weights, glass, orb, aurora, pill shapes, shadows and motion. Status is never colour alone, because the pill always carries its text label.
+**Chart series and axis labels (dashboard layer).** A line, arc, bar or legend dot is a non-text graphic, so its threshold is 3:1, not 4.5:1 — but the brand accents only clear that in **dark** mode, and the raw hue is never acceptable as tick text.
+
+| Hue | On the dark card `#1a1820` | On a white card | Light-theme graphic to use instead |
+|---|---|---|---|
+| azure `#67a7ff` | 7.15 | **2.46** | `#0062cc` (5.80) |
+| amber `#ff9a0f` | 8.27 | **2.13** | `#9a4500` (6.51) |
+| violet `#bc82f3` | 6.38 | **2.75** | `#7a3bc4` (6.46) |
+| coral `#ff646a` | 6.09 | **2.88** | `#c32b4f` (5.56) |
+
+- **Dark theme:** the brand hues pass as graphics (≥6:1 on `--surface`, ≥5.2:1 on `--surface-2`, ≥4.7:1 on the `--track` an arc sits in). Keep them.
+- **Light theme:** they do **not** pass — against the `--track` `#e5e5ea` behind a donut arc or a share bar they are worse still (1.69–2.30). Swap in the column above (each ≥4.4:1 even on the track). This is a correction to the approved sample, which draws its light-theme donut arcs and series lines in the raw brand hue: it has not been applied to the mockup.
+- **Never as text.** 11–12px ticks and labels are small text. Axis ticks use `--axis-pct` / `--axis-count` (light `#0062cc` / `#9a4500`, dark `#67a7ff` / `#ff9a0f`, each ≥6:1 on its own background).
+- **Colour is never the only channel anyway.** Every series carries its name and unit in the legend, every donut slice its name, count and share as text, and every chart an `aria-label` — so a slice stays identifiable even where its arc is the weakest thing on the card.
+
+These ratios are computed from the token hex values against the flat card colours; they have not been measured in a rendered DOM, and a tinted or glass background underneath will change them.
+
+Everything else is kept as the source has it: radii, spacing, type sizes and weights, glass, orb, aurora, pill shapes, shadows and motion. Status is never colour alone, because the pill always carries its text label — and in the dashboard layer, neither is a series: it carries its name and its unit in the legend, and the chart carries an `aria-label`.
 
 ## 5. Mapping into a canvas (Pen or similar)
 

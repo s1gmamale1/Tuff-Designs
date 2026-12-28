@@ -17,13 +17,19 @@ right one.
 
 A floating glass pill topbar with a segmented capsule nav, 18px opaque cards,
 24px status pills with a dot, 17px system type and tabular metrics, all over a
-slow, blurred four-colour aurora wallpaper. The brand shrinks to one 30px
-breathing iridescent orb, one gradient title and one hero button. Light and
+slow, blurred four-colour aurora wallpaper with ambient WebGL glass bubbles
+drifting in the gutters. The brand shrinks to one 30px breathing iridescent
+orb, one gradient title and one hero button. Figures are drawn, not typed —
+sparklines, mini-bars, progress rings, two-axis trend charts and donuts, with
+labelled units and a rule that a fall in a bad metric reads as good news. On a
+phone the nav leaves the topbar for a floating liquid-glass tab bar. Light and
 velvet-dark themes, documented WCAG fixes.
 
 **Use it for:** dashboards, admin and back-office screens, internal tools, ops
 consoles, any logged-in product UI.
-**Reference build:** the Sigma Dashboard.
+**Reference build:** the Sigma Dashboard for the base language; the bubble and
+dashboard layer come from an owner-approved redesign the app does not ship yet,
+and `assets/bubbles.js` is the bubble's source of truth.
 
 ### Living Glass — `tuff-designs-living-glass`
 
@@ -79,7 +85,7 @@ Use it for a repair queue, an inventory directory, a finance statement or an app
 | If you're building… | Use |
 |---|---|
 | A dense queue, approval workflow or record-based analytics workspace | **Paper Desk** |
-| A floating app console with a capsule rail and small orb | **Glass Console** |
+| A floating app console with a capsule rail, a small orb and KPI/trend cards | **Glass Console** |
 | A cinematic, full-dark showpiece or hero moment | **Living Glass** |
 | A product page that sells by naming the buyer's pains | **Sky & Velvet** |
 | A studio, agency or services site | **Sketchbook** |
@@ -107,9 +113,12 @@ skills/
 ├── tuff-designs-glass-console/
 │   ├── SKILL.md
 │   ├── assets/
-│   │   └── tokens.css                 # light + dark tokens, glass, card, pill, aurora, orb
+│   │   ├── tokens.css                 # light + dark tokens, glass, card, pill, aurora, orb
+│   │   └── bubbles.js                 # the approved WebGL ambient bubble field (shader frozen)
 │   └── references/
 │       ├── tokens-and-components.md   # every token and component, mobile, a11y fixes, canvas mapping
+│       ├── dashboard-and-motion.md    # dashboard grid, KPI/chart/donut recipes, interaction, motion
+│       ├── bubbles.md                 # the bubble's numbers, placement, mounting, baked stills
 │       └── verification.md            # side-by-side proof procedure
 ├── tuff-designs-living-glass/
 │   ├── SKILL.md
