@@ -28,6 +28,8 @@ reduced to a 30px breathing bubble, one gradient title and one hero button.
    - the assistant orb.
 
    Never put it over data, never make it a giant animated background, and never add neon rims.
+
+   The **ambient bubble field** is a different thing and the only approved way to show a large bubble: `assets/bubbles.js`, a drop-in WebGL glass sphere with an iridescent rim, a curved reflection and a soft outward glow. A handful per screen, in the gutters and the bottom band, never behind data. Do not scale the CSS orb up to fake it and do not re-tune the shader — `references/bubbles.md`.
 4. **The aurora is a wallpaper.** Four radial blooms (azure, violet, coral, amber at 30–45%) are blurred 34px (40px in dark) and drift over 64 s. They are `position: fixed` behind `.app-shell`. Content scrolls over them, and the opaque cards keep text legible.
 5. **Gradients 0–1× per surface.** Use `--grad-sigma` text only for the login title, and the `--grad-sigma` filled button only for the single hero action (login Sign in). Progress bars use `--grad-cool`. Everything else uses `--accent` blue or the semantic colours.
 6. **Pills and segments are capsules.** The view nav is a `.segmented` capsule (fill-2 track, 4px padding, white indicator with `--shadow-1`, spring-snappy slide). Status is a `.pill`: 24px tall, 10px horizontal padding, 13px semibold, a 6px dot, and the semantic colour on a 14–22% tint. Unknown or no-record states use an outlined pill (dashed for no record) and must never look like an absence.
@@ -40,15 +42,19 @@ reduced to a 30px breathing bubble, one gradient title and one hero button.
 tuff-designs-glass-console/
 ├── SKILL.md                          ← you are here: the style, rules, mistakes
 ├── assets/
-│   └── tokens.css                    ← drop-in custom properties (light + dark) and the orb/aurora/glass recipes
+│   ├── tokens.css                    ← drop-in custom properties (light + dark) and the orb/aurora/glass recipes
+│   └── bubbles.js                    ← drop-in WebGL ambient bubble field (the approved shader, frozen)
 └── references/
     ├── tokens-and-components.md      ← every token, every component recipe, mobile, a11y exceptions, canvas mapping
+    ├── bubbles.md                    ← the approved bubble: key numbers, placement, mounting, baked stills, verification
     └── verification.md               ← side-by-side proof that a screen matches, evidence a reviewer expects
 ```
 
 | File | Read when |
 |---|---|
 | `assets/tokens.css` | Starting a build: paste it, then compose components from `references/tokens-and-components.md` |
+| `assets/bubbles.js` | Adding the ambient bubble field: `TuffBubbles.mountBubbles(host)`. Never edit its shader |
+| `references/bubbles.md` | Before placing, sizing, theming or baking a bubble, and before trusting a mockup's bubble image |
 | `references/tokens-and-components.md` | Before drawing anything. Exact values, component recipes, mobile rules, dark theme, accessibility exceptions, and how to map them into Pen or another canvas |
 | `references/verification.md` | Before you claim a design "matches". The side-by-side procedure, the computed-style checks and the evidence a reviewer expects |
 
@@ -58,7 +64,8 @@ tuff-designs-glass-console/
 |---|---|
 | Left sidebar, flat white header, 14px body, 6–8px radii ("dense enterprise") | Floating glass pill topbar, segmented capsule nav, 17px body, 18px cards |
 | A brand-new palette, neon edges, a full dark WebGL showpiece | Use these tokens. Living Glass is a different style and does not apply to app screens |
-| Giant bubbles or orbs behind tables | One 30px orb in the topbar; the aurora stays a blurred wallpaper |
+| Giant bubbles or orbs behind tables | One 30px orb in the topbar; the aurora stays a blurred wallpaper; the bubble field stays in the gutters (`references/bubbles.md` §3) |
+| Scaling the CSS `.sigma-orb` up to make a big bubble, or a CSS fallback circle where WebGL is missing | Use `assets/bubbles.js`. A scaled conic gradient is flat, and no bubble beats a fake disc |
 | Square status badges or outlined text tags | `.pill` capsules with a dot and a tinted fill; `.topic-chip` for categories |
 | Glass on cards or tables | Glass is for chrome only; cards are opaque `--surface` |
 | Saying "inspired by the dashboard" | Give a token-by-token source map with file references (see `references/verification.md`) |
