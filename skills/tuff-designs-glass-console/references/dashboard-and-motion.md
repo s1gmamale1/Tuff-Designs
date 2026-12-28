@@ -122,7 +122,11 @@ carved out for the **second axis**.
   step ladder so the labels stay round as the period changes.
 - Tick text is 11px — small text — so it uses `--axis-pct` / `--axis-count`
   (dark `#67A7FF` / `#FF9A0F`, light `#0062CC` / `#9A4500`), never the raw
-  brand hue, which measures ≈2:1 on white.
+  brand hue, which measures ≈2:1 on white. The **lines themselves** are
+  non-text graphics at 3:1: the raw hues clear that on the dark card and fail
+  on a white one, so a light-theme series uses the darker value too
+  (`tokens-and-components.md` §4). The sample has not had that correction
+  applied — it draws its light-theme series and donut arcs in the raw hue.
 - The legend names the axis and the unit for each series:
   "Present rate (left, %)", "Follow-ups opened (right, count)".
 - A sub-line under the title states the change in units, not just a sign.
@@ -138,7 +142,10 @@ carved out for the **second axis**.
 142px donut, four arcs with 6° gaps, a centre figure plus a 11px label. The
 legend is the data: one row per slice with a colour dot, the name, the count
 and the share, and a 4px share bar beneath each row. Hues come from the brand
-accents, one per category.
+accents, one per category — in the light theme from their darker values, since
+an arc sits on `--track` `#E5E5EA` where the raw hues measure 1.7–2.3:1
+(`tokens-and-components.md` §4). Because every slice is also named, counted
+and shared in the legend, the colour is never the only way to read it.
 
 ### 3.4 Work list — a queue
 
@@ -174,10 +181,11 @@ period**. A card showing a 30-day figure must not be titled "this week".
 |---|---|---|
 | Period switcher (7d / 30d / 90d) | A segmented capsule that re-drives every KPI, series and share on the page; each figure counts from the previous period's value | **Built** |
 | Card hover | lift `translateY(-3px)`, shadow to `0 18px 44px rgba(0,0,0,.34)`, and the pointer-tracked sheen fades in over 220ms | **Built** |
-| Chart hover | a dashed guide at the nearest point, a halo and ringed dot, and the glass tooltip following the pointer along x; the tooltip flips to the other side of the guide rather than covering the point | **Built** |
-| Donut legend hover | the hovered arc lifts 4px outward, the others dim to 40% | **Built** |
-| List row hover | background to `--fill-2` in 120ms and the action group slides 4px toward the content | **Built** |
-| Primary button | press `scale(.97)`; on success the label morphs to a check and the fill to the success tint over 240ms | **Built** |
+| Chart hover | a dashed guide at the nearest point, a halo and ringed dot, and the glass tooltip centred on that point's x (`translateX(-50%)`, its `left` eased 60ms) and 76px above it | **Built** |
+| Tooltip near an edge | its x is **clamped** to 86px from either end of the plot, so a tooltip at the first or last point slides along the guide instead of overflowing. It is never flipped to the other side of the guide, and at 148px min-width it can cover the point it describes — flipping, or an offset that clears the dot, is a reasonable improvement | **Spec-only** (the flip; the clamp is Built) |
+| Donut legend hover | the hovered arc's `stroke-width` goes 20 → 26 (it thickens in place, 3px each way — it does not lift out of the ring), the others drop to 40% opacity, both over 160ms | **Built** |
+| List row hover | background to `--fill-2` in 120ms and the action group slides 4px toward the content in 160ms | **Built** |
+| Primary button | press `scale(.97)` in 120ms; on success the fill cross-fades to the success tint over 240ms while the label is **swapped** to "✓ Done" (no morph), reverting after 1.4 s | **Built** |
 | Theme toggle | a knob capsule; the whole canvas cross-fades its token colours over 400ms and the aurora re-saturates rather than cutting | **Built** |
 | Notification dot | one 1.2 s pulse on arrival, then static | **Built** |
 | ⌘K command palette | a glass palette scaling 0.96 → 1 with the backdrop blur ramping 0 → 20px | **Spec-only** — the sample renders the search pill and the ⌘K chip, nothing opens |
@@ -209,9 +217,14 @@ Margin 16, column 358, rhythm 12, top pad 12. Bands:
   each with an icon **and** a label. This is the ≤920 icon-only rule's other
   allowed shape, not a different nav pattern — and it is why the desktop
   "9 icon tabs collapse at 390" problem does not arise.
-- Touch targets: search 44, avatar 44, each period segment 36 inside a 44px
-  capsule, the row's actions and status pill 44, each tab 52 in its short
-  axis. Nothing tappable is under 44 except the tab items, which are 52.
+- Touch targets: search 44, avatar 44, the row's actions and status pill 44,
+  each tab 52 in its short axis. The period segment is the one place where the
+  **drawn** pill (36 tall) is smaller than its target: the capsule is 44 with
+  4px of padding, so the `<button>` must claim that padding — `height: 44`
+  with the selected pill drawn as a 36px inner background (or `padding: 4px 0`
+  on a 36px pill), not a 36px button centred in the capsule. Built as 36px
+  frames in the canvas mockup, which has no hit areas; **the 44px target is a
+  requirement on the implementation**, and it is what to check in the DOM.
 - Two large bubbles sit behind the top pill and behind the tab bar so the
   liquid glass has something to refract; the rest peek from the bottom band.
   Every card above them is opaque.
@@ -227,16 +240,16 @@ Indicator slides use a slightly overshooting `cubic-bezier(.2,1.3,.4,1)`.
 
 | Element | Motion | State |
 |---|---|---|
-| Aurora | 58–80 s ease-in-out alternate drift, `translate3d(±2–3%, ∓2–3%, 0) scale(1–1.05)`, one loop per bloom | **Built** |
+| Aurora | 58 / 64 / 72 / 80 s `--ease-out` infinite alternate drift, `translate3d(±2–3%, ∓2–3%, 0) scale(1–1.05)`, one loop per bloom | **Built** |
 | Topbar orb | breathe `scale(1.045)` 5.4 s; inner conic spins 15 s linear | **Built** |
 | Ambient bubbles | own their motion inside `assets/bubbles.js` — wobble, drift and sliding rim lights. Do not animate the host element | **Built** (the shipped module; the sample's own CSS bubbles are superseded by it) |
-| View enter | content rises 8px and fades over 400ms `--ease-emph`; KPI cards stagger 40ms apart | **Built** |
-| Segmented indicator | slides in 280ms on the overshoot curve; label weight 500 → 600 cross-fades over 180ms | **Built** |
+| View enter | content rises 8px and fades over 400ms `--ease-emph`; every entrance element, KPI cards included, starts 40ms after the one before | **Built** |
+| Segmented indicator | `left` and `width` slide in 280ms on the overshoot curve. The **view nav's** label interpolates 500 → 600 over 180ms alongside its colour; the period switcher transitions colour only and swaps the weight at once — give it the same 180ms `font-weight` transition | **Built** (the slide, and the nav's weight); **Spec-only** (the period switcher's weight) |
 | KPI value | counts up from the previous period's value, tabular figures so the box never jitters | **Built** |
 | Sparkline / mini-bars | path `stroke-dashoffset` draw 500ms `--ease-out`, area fill opacity behind it; bars grow from the baseline, 25ms stagger | **Built** |
 | Progress ring | sweep 0 → value over 700ms `--ease-emph`, synced with the count-up | **Built** |
-| Trend series | both draw left-to-right over 650ms; gridlines fade in first | **Built** |
-| Hover guide / halo / tooltip | spring in 180ms; the tooltip's x lags 60ms; the halo pulses `scale(1 → 1.25)` over 1.6 s while held | **Built** |
+| Trend series | the rate line draws left-to-right over 650ms (`stroke-dashoffset` → 0); the dashed count line and the area fill cross-fade in over the same 650ms, because a dash pattern cannot also carry a draw-on. Gridlines fade in over 300ms, so they finish first | **Built** |
+| Hover guide / halo / tooltip | the guide and dot appear at once (no transition); the tooltip fades and scales `.96 → 1` over 180ms `--ease-out` with its `left` lagging 60ms linear; the halo pulses `scale(1 → 1.25 → 1)` over 1.6 s while held | **Built** |
 | Donut arcs | sweep clockwise over 700ms with a 60ms per-arc stagger; share bars grow 450ms alongside | **Built** |
 | Theme cross-fade | 400ms `--ease-out` on colour and shadow | **Built** |
 
@@ -279,4 +292,11 @@ In addition to `verification.md`:
   tooltip swatch; axis tick text uses the `--axis-*` tokens, not the brand hue.
 - The open count agrees across the greeting, the pill, the "View all" link and
   the number of rows.
-- Nothing is behind a bubble: screenshot and look, at both widths.
+- No bubble is **visible** over a card. Screenshot the page twice at the same
+  pinned clock — once with the field and once after `destroy()` — and diff
+  them: the differing pixels are exactly the bubble a reader can see. Expect
+  them in the gutters, in the gaps between bands and in the bottom strip, and
+  nowhere else. Allow a 3/255 threshold, or a card's drop shadow composited
+  over the canvas instead of over the page counts as a bubble. Measured on the
+  default layout: 0 px over a card body and 0 px in the middle 60% of the
+  column, at 1440×900 and 1280×900, in both themes.

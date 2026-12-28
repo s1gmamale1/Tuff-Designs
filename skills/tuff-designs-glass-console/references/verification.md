@@ -26,7 +26,7 @@ For each own screen, put the export next to the closest reference render at the 
 - card radius and shadow;
 - pill geometry;
 - 17px body;
-- the aurora is visible behind content, but no orb, aurora or bubble sits over data;
+- the aurora is visible behind content, but no orb, aurora or bubble is visible over data;
 - the mobile reflow follows the ≤920 rules (either icon-only nav in the topbar, or the floating tab bar).
 
 Dashboard-layer screens add these, at 1440×900 **and** 1280×800, in both themes:
@@ -35,6 +35,8 @@ Dashboard-layer screens add these, at 1440×900 **and** 1280×800, in both theme
 - glass only on chrome: every data card's computed `background-color` is fully opaque and its `backdrop-filter` is `none`;
 - every chart has `role="img"` and an `aria-label` naming its series and their axes, and a period change updates an `aria-live="polite"` region;
 - two series → two axes, each tick set in `--axis-pct` / `--axis-count`, each named with its unit in the legend;
+- every chart line, arc, bar and legend dot measures ≥3:1 against what is actually behind it (the card, and the `--track` under an arc or share bar). The raw brand hues pass in dark and fail in light, so a light-theme chart must use the darker per-series values in `tokens-and-components.md` §4;
+- no bubble is visible over a card body or in the middle of the content column, measured by shooting the page with the field and again after `destroy()` at the same pinned clock and diffing (§7 of `dashboard-and-motion.md`);
 - a fall in a metric where falling is good is green with a down arrow;
 - one open count across the greeting, the pill, the "View all" link and the rows actually rendered;
 - under `--force-prefers-reduced-motion`, `document.getAnimations()` reports 0 running within 250 ms, nothing is stuck below opacity 1, every count-up reads its final value, and the bubble field shows one lit still frame rather than a blank canvas.
@@ -66,4 +68,4 @@ A sampled token-pair table cannot see inheritance boundaries or ancestor opacity
 
 ## 6. Whole-view composition and field boundaries
 
-Matching tokens does not prove the composition matches. Compare full views side by side. Check grouping containers (for example a separate connection banner, then one opaque section card that holds the heading, filters, grid and paging), header placement and stat-tile icon chips against the approved view. Field boundaries are non-text UI and need 3:1. Sample the rendered border pixels against the surface on both sides, because cascade specificity can silently swap the border.
+Matching tokens does not prove the composition matches. Compare full views side by side. Check grouping containers (for example a separate connection banner, then one opaque section card that holds the heading, filters, grid and paging), header placement and stat-tile icon chips against the approved view. Field boundaries are non-text UI and need 3:1. Sample the rendered border pixels against the surface on both sides, because cascade specificity can silently swap the border. The same bar applies to a chart's lines, arcs, bars and legend dots — see §3 above and the per-theme table in `tokens-and-components.md` §4; a hue that passes on the dark card can be under 2.5:1 on the light one.

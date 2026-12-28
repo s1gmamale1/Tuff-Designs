@@ -62,17 +62,32 @@ MSAA buys nothing.
 
 1. **Gutters and empty bands only.** Large bubbles live in the left and right
    gutters beside the 1320 px app width, partly off-canvas (40–52 % of their
-   diameter outside the viewport). Small ones live in a band along the bottom.
-2. **Never behind text, data, cards or tables.** Glass Console keeps data on
-   opaque cards; a bubble that needs the card to hide it is in the wrong place.
-   The field sits behind the shell, the content above it.
+   diameter outside the viewport). Small ones hang off the bottom edge, their
+   tops in the strip below the last card.
+2. **Nothing a reader sees sits over data.** Glass Console keeps data on
+   opaque cards and the field behind them, so the test is what is *visible*,
+   not what the canvas draws. Measured on the default layout with the
+   documented bands present (`dashboard-and-motion.md` §7): **0 visible px
+   over a card body** and **0 in the middle 60 % of the content column**, at
+   1440×900 and 1280×900, in both themes. What is visible inside the column
+   is the gutter pair peeking through the gaps *between* cards — 148 px in
+   from the left column edge and 61 px from the right at 1440×900 (203 / 110
+   at 1280) — plus ~400 px on the cards' 18 px rounded corners. That peek is
+   the effect; a bubble that needs a card's *body* to hide it is in the wrong
+   place.
 3. **A handful per screen.** Six at 1440×900 — two large, four small. Three on
    a phone. More than that and the console reads as a showpiece, which is the
    Living Glass style, not this one.
-4. **Size with the viewport, anchor to the edges.** `defaultLayout(w, h)` does
-   this: diameters scale by `clamp(min(w/1440, h/900), 0.55, 1.30)`, gutter
-   bubbles stay pinned to the left and right edges, small ones to the bottom.
-   Below 760 px it drops to one gutter bubble and two small ones.
+4. **Size with the viewport, anchor to the edges.** `defaultLayout(w, h)`
+   returns the approved six exactly at 1440×900 and scales from there:
+   diameters by `clamp(min(w/1440, h/900), 0.55, 1.30)`, the gutter pair
+   pinned to the left and right edges, the small ones' **tops** pinned 38–78 px
+   (scaled) above the bottom edge so they hang off the fold instead of
+   climbing a diameter into the content. Below 760 px it drops to one gutter
+   bubble and two small ones. It assumes a full-page host with a free bottom
+   strip — the approved page ends its content at y 834 of 900. Give the host
+   the page box, not the viewport, and on any layout with content hard against
+   the bottom edge pass `opts.bubbles` instead.
 5. **One per hero, at most.** A login panel or an empty state may have one
    larger bubble beside it. It still does not sit under the copy.
 6. **The aurora stays.** Bubbles are an extra layer over the blurred aurora
@@ -92,8 +107,16 @@ Both themes come out of the same shader; `uLight` picks the composite.
   entirely (0.07), or the interior washes out to a flat pale disc. The bloom is
   softer (×0.40).
 
-The module reads `html[data-theme="light"]` by default, so it follows the same
-theme switch as `assets/tokens.css`. Pass `theme: "dark" | "light"` to pin it.
+`theme: "auto"` (the default) resolves exactly the way `assets/tokens.css`
+does: an explicit `html[data-theme]` wins, and with no attribute the OS
+`prefers-color-scheme` decides — light unless the OS says dark. Pass
+`theme: "dark" | "light"` to pin it.
+
+A change of either is picked up on the next frame while the field animates,
+and a still field (reduced motion, or a clock pinned by `setTime`) is redrawn
+by one document-level `MutationObserver` on `data-theme` plus one
+`prefers-color-scheme` listener, so flipping the theme never leaves the old
+composite on screen.
 
 ---
 
@@ -121,25 +144,34 @@ resume, render, destroy }`.
 | Option | Default | Meaning |
 |---|---|---|
 | `bubbles` | `defaultLayout` | An array of `{d, x, y, full, float, delay, ph}` in CSS px (top-left of the sphere's bounding box), or a `(w, h) => array` recomputed on resize |
-| `theme` | `"auto"` | `"auto"` follows `html[data-theme]`; `"dark"` / `"light"` pin it |
+| `theme` | `"auto"` | `"auto"` follows `html[data-theme]`, then `prefers-color-scheme` (§4); `"dark"` / `"light"` pin it |
 | `width` / `height` | host box | Fixed canvas size instead of measuring the host |
 | `haloAlpha` | `0` | `1` bakes the outward bloom into alpha — stills only (§6) |
 | `dprCap` | `1.75` | Device-pixel-ratio ceiling |
 
 - `setTheme(t)` — swap theme, redraws immediately.
-- `setTime(s)` — pin the shared clock at `s` seconds and redraw. Deterministic:
-  the same `s` gives the same pixels. Use it for screenshots and video frames.
-- `resume()` — release a pinned clock and animate again.
+- `setTime(s)` — pin **this field's** clock at `s` seconds and redraw.
+  Deterministic: the same `s` gives the same pixels. Use it for screenshots and
+  video frames. The module's clock is shared by every mount, so the pin is
+  per-field — a second field left animating keeps that clock moving and must
+  not drag a pinned one along with it.
+- `resume()` — release a pinned clock and rejoin the shared one (unless
+  reduced motion still asks for a still frame).
 - `destroy()` — removes the canvas, the resize observer, the reduced-motion
-  listener and the animation frame, and drops the GL context. Call it on
-  unmount; leaking a second field doubles the GPU cost of every frame.
+  and theme listeners and the animation frame, deletes the program, both
+  shaders and the vertex buffer, and asks for the context back through
+  `WEBGL_lose_context` where that extension exists. Call it on unmount;
+  leaking a second field doubles the GPU cost of every frame.
 
 Behaviour you get for free: the canvas is `aria-hidden` with `pointer-events:
 none` at `z-index: 0`; `prefers-reduced-motion: reduce` renders exactly one
 still frame at t = 6.4 s and starts no loop; a hidden tab burns no frames and a
-returning one resumes without a time jump; and **if WebGL is unavailable
-nothing is rendered at all** — no canvas, no CSS fallback disc. A flat gradient
-circle is worse than no bubble; that is the whole lesson of §7.
+returning one resumes without a time jump; and **if WebGL is unavailable —
+or the shader will not compile or link — nothing is rendered at all**: the
+canvas is taken back out of the DOM, the GL objects are deleted, and you get
+`{ supported: false }` carrying every method as a no-op, so no caller has to
+branch on it. No canvas, no CSS fallback disc. A flat gradient circle is worse
+than no bubble; that is the whole lesson of §7.
 
 ### React
 
@@ -232,9 +264,20 @@ low-frequency hue warp and the 1/255 dither.
 5. **Decorative.** `aria-hidden="true"`, computed `pointer-events: none`, and
    `elementFromPoint` over the field returns content, never the canvas.
 6. **Clean console.** Zero page errors and zero console errors in both themes.
-7. **Placement.** Screenshot at 1440×900 and 1280×800 and look: nothing behind
-   text or data, nothing marooned in the middle, the big ones still cut by the
-   gutters.
+7. **Placement, with content present.** An empty canvas cannot show you what a
+   card hides. Mount the default layout under the documented bands as opaque
+   cards, shoot the page at a pinned clock, call `destroy()`, shoot it again,
+   and diff: see `dashboard-and-motion.md` §7 for the method, the 3/255
+   threshold and the numbers to expect at 1440×900 and 1280×900.
+8. **Two mounts, one pinned.** Mount two fields, `setTime()` one of them and
+   leave the other running: the pinned field's pixels must be unchanged a
+   second later, and identical to the same capture taken with only one field
+   mounted. A shared clock makes this the easy thing to get wrong.
+9. **Theme on a still frame.** Under `prefers-reduced-motion: reduce`, flip
+   `html[data-theme]` and confirm the canvas actually changed; remove the
+   attribute and confirm the field follows `prefers-color-scheme` in a
+   light-OS and a dark-OS context, and that `theme: "dark"` still overrides
+   both.
 
 Chrome needs software WebGL in a headless box:
 `--use-angle=swiftshader --enable-unsafe-swiftshader --enable-webgl

@@ -15,19 +15,25 @@
      <script src="bubbles.js"></script>
      <script>TuffBubbles.mountBubbles(document.getElementById("bubbles"));</script>
 
-   mountBubbles(host, opts) -> { setTheme, setTime, render, destroy, canvas }
+   mountBubbles(host, opts) -> { canvas, supported, setTheme, setTime, resume,
+                                 render, destroy }
      opts.bubbles  array of {d,x,y,full,float,delay,ph} in CSS px, or a
                    function (w, h) => array. Omit for the ambient default.
-     opts.theme    "dark" | "light" | "auto" (default "auto" = html[data-theme])
+     opts.theme    "dark" | "light" | "auto". "auto" (the default) resolves
+                   like assets/tokens.css: html[data-theme] wins, otherwise
+                   prefers-color-scheme, defaulting to light. A theme change
+                   redraws a still frame, so reduced motion follows it too.
      opts.haloAlpha  1 bakes the outward bloom into alpha, for transparent
                    stills. See "Baking a still" at the foot of this file.
      opts.width / opts.height  fixed canvas size instead of measuring the host.
      opts.dprCap   device-pixel-ratio ceiling (default 1.75).
 
    Behaviour: decorative only (aria-hidden, pointer-events none, behind
-   content); prefers-reduced-motion renders one still frame; no WebGL renders
-   nothing at all, never a fake disc; the loop pauses while the tab is hidden;
-   destroy() drops the canvas, the listeners and the animation frame.
+   content); prefers-reduced-motion renders one still frame; no WebGL — or a
+   shader that will not compile — renders nothing at all, never a fake disc;
+   the loop pauses while the tab is hidden; setTime() pins one field's clock
+   without touching any other field's; destroy() drops the canvas, the GL
+   objects, the listeners and the animation frame.
 */
 (function (root) {
   "use strict";
@@ -301,12 +307,18 @@ void main(){
 
   /* --- the ambient default layout ---------------------------------------
      Two large bubbles peeking in from the left and right gutters, partly off
-     canvas, plus a few small ones in a band along the bottom. Diameters and
-     the sample's float periods/phases are the approved ones at 1440x900,
-     scaled gently with the viewport; the gutter bubbles stay anchored to the
-     edges and the small ones to the bottom, so no bubble ever wanders into
-     the middle where the content lives. Narrow viewports keep one gutter
-     bubble and two small ones. */
+     canvas, plus a few small ones in a band along the bottom. Diameters,
+     offsets and the sample's float periods/phases are the approved ones: at
+     1440x900 this returns the approved list exactly, and it scales gently
+     from there. The gutter bubbles stay anchored to the left/right edges and
+     the small ones hang off the bottom edge, so the middle of the canvas
+     stays clear; the gutter pair still reaches ~100px past the edge of a
+     1280 content column, where the opaque cards cover it. Narrow viewports
+     keep one gutter bubble and two small ones.
+
+     This assumes a full-page host whose bottom strip is free (the approved
+     page: content ends at y 834 of 900). On a short host, or any layout with
+     content hard against the bottom edge, pass opts.bubbles instead. */
   function defaultLayout(w, h) {
     var s = Math.min(Math.max(Math.min(w / 1440, h / 900), 0.55), 1.3);
     var narrow = w < 760;
@@ -318,15 +330,19 @@ void main(){
         full: false, float: 24, delay: 0, ph: 0.0 }
     ];
     if (!narrow) {
-      list.push({ d: dR, x: Math.round(w - 0.518 * dR), y: Math.round(0.167 * h),
+      list.push({ d: dR, x: Math.round(w - 0.482 * dR), y: Math.round(0.167 * h),
                   full: false, float: 26, delay: 1.3, ph: 11.3 });
     }
 
+    /* fromLeft / fromRight: the bubble's own LEFT edge measured from that
+       side. fromBottom: the bubble's own TOP edge measured up from the
+       bottom edge, so a small bubble hangs below the fold instead of
+       climbing a diameter into the content. */
     var smalls = [
-      { d: 56, fromLeft: 96,   up: 62, float: 18, delay: 2.6, ph: 23.7 },
-      { d: 34, fromLeft: 176,  up: 38, float: 20, delay: 3.9, ph: 5.1  },
-      { d: 86, fromRight: 280, up: 78, float: 22, delay: 1.3, ph: 17.4 },
-      { d: 30, fromRight: 144, up: 38, float: 19, delay: 2.6, ph: 29.2 }
+      { d: 56, fromLeft: 96,   fromBottom: 62, float: 18, delay: 2.6, ph: 23.7 },
+      { d: 34, fromLeft: 176,  fromBottom: 38, float: 20, delay: 3.9, ph: 5.1  },
+      { d: 86, fromRight: 280, fromBottom: 78, float: 22, delay: 1.3, ph: 17.4 },
+      { d: 30, fromRight: 144, fromBottom: 38, float: 19, delay: 2.6, ph: 29.2 }
     ];
     if (narrow) smalls = [smalls[0], smalls[3]];
     for (var i = 0; i < smalls.length; i++) {
@@ -335,8 +351,8 @@ void main(){
         d: d,
         x: Math.round(b.fromLeft !== undefined
               ? b.fromLeft * s
-              : w - b.fromRight * s - d),
-        y: Math.round(h - b.up * s - d),
+              : w - b.fromRight * s),
+        y: Math.round(h - b.fromBottom * s),
         full: true, float: b.float, delay: b.delay, ph: b.ph
       });
     }
@@ -350,22 +366,47 @@ void main(){
       preserveDrawingBuffer: true, depth: false
     });
     if (!gl) return null;
+    /* every GL object is held so dispose() can delete it explicitly: the
+       context-loss extension is optional and may not be there */
+    var vsh = null, fsh = null, prog = null, buf = null;
     function sh(type, src) {
       var s = gl.createShader(type);
       gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
-        throw new Error("bubble shader: " + gl.getShaderInfoLog(s));
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+        var info = gl.getShaderInfoLog(s);
+        gl.deleteShader(s);
+        throw new Error("bubble shader: " + info);
+      }
       return s;
     }
-    var prog = gl.createProgram();
-    gl.attachShader(prog, sh(gl.VERTEX_SHADER, BUBBLE_VS));
-    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, BUBBLE_FS));
-    gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
-      throw new Error("bubble link: " + gl.getProgramInfoLog(prog));
+    function teardown() {
+      if (prog) {
+        if (vsh) gl.detachShader(prog, vsh);
+        if (fsh) gl.detachShader(prog, fsh);
+        gl.deleteProgram(prog); prog = null;
+      }
+      if (vsh) { gl.deleteShader(vsh); vsh = null; }
+      if (fsh) { gl.deleteShader(fsh); fsh = null; }
+      if (buf) { gl.deleteBuffer(buf); buf = null; }
+    }
+    try {
+      vsh = sh(gl.VERTEX_SHADER, BUBBLE_VS);
+      fsh = sh(gl.FRAGMENT_SHADER, BUBBLE_FS);
+      prog = gl.createProgram();
+      gl.attachShader(prog, vsh);
+      gl.attachShader(prog, fsh);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+        throw new Error("bubble link: " + gl.getProgramInfoLog(prog));
+    } catch (e) {
+      /* a compile or link failure rolls all the way back: the caller drops
+         the canvas and the field behaves exactly like "no WebGL" */
+      teardown();
+      throw e;
+    }
     gl.useProgram(prog);
 
-    var buf = gl.createBuffer();
+    buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER,
       new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
@@ -434,6 +475,9 @@ void main(){
     }
 
     function dispose() {
+      teardown();
+      /* WEBGL_lose_context is the only way to hand the context itself back,
+         and it is optional — the deletes above are what always happens */
       var lose = gl.getExtension("WEBGL_lose_context");
       if (lose) lose.loseContext();
     }
@@ -501,6 +545,43 @@ void main(){
     visBound = false;
   }
 
+  /* --- theme resolution --------------------------------------------------
+     "auto" resolves the way assets/tokens.css does: an explicit
+     html[data-theme] wins, and with no attribute the OS preference decides,
+     defaulting to light. A still frame (reduced motion, or a pinned clock)
+     has no loop to pick a change up on the next tick, so one document-level
+     observer and one colour-scheme listener redraw when nothing is running. */
+  var schemeMQ = root.matchMedia ? root.matchMedia("(prefers-color-scheme: dark)") : null;
+  function autoLight() {
+    var dt = root.document.documentElement.getAttribute("data-theme");
+    if (dt === "light") return 1;
+    if (dt === "dark") return 0;
+    return schemeMQ && schemeMQ.matches ? 0 : 1;
+  }
+  var themeObs = null, schemeBound = false;
+  function onThemeChange() { if (!raf) renderAll(); }
+  function bindTheme() {
+    if (!themeObs && root.MutationObserver) {
+      themeObs = new root.MutationObserver(onThemeChange);
+      themeObs.observe(root.document.documentElement,
+        { attributes: true, attributeFilter: ["data-theme"] });
+    }
+    if (!schemeBound && schemeMQ) {
+      if (schemeMQ.addEventListener) schemeMQ.addEventListener("change", onThemeChange);
+      else if (schemeMQ.addListener) schemeMQ.addListener(onThemeChange);
+      schemeBound = true;
+    }
+  }
+  function unbindTheme() {
+    if (mounted.length) return;
+    if (themeObs) { themeObs.disconnect(); themeObs = null; }
+    if (schemeBound && schemeMQ) {
+      if (schemeMQ.removeEventListener) schemeMQ.removeEventListener("change", onThemeChange);
+      else if (schemeMQ.removeListener) schemeMQ.removeListener(onThemeChange);
+      schemeBound = false;
+    }
+  }
+
   function mountBubbles(host, opts) {
     opts = opts || {};
     if (!host) throw new Error("mountBubbles: no host element");
@@ -538,41 +619,62 @@ void main(){
       return cache;
     }
 
-    host.appendChild(canvas);
-    var field = bubbleField(canvas, getList, {
-      measure: measure, haloAlpha: opts.haloAlpha, dprCap: opts.dprCap
-    });
-    /* no WebGL: no bubbles, no fake disc */
-    if (!field) {
-      host.removeChild(canvas);
+    /* no WebGL, or a shader that will not compile: no bubbles, no fake disc.
+       The stub keeps the whole API so a caller never branches on it. */
+    function unsupported() {
       return { canvas: null, supported: false,
                setTheme: function () {}, setTime: function () {},
-               render: function () {}, destroy: function () {} };
+               resume: function () {}, render: function () {},
+               destroy: function () {} };
+    }
+
+    host.appendChild(canvas);
+    var field;
+    try {
+      field = bubbleField(canvas, getList, {
+        measure: measure, haloAlpha: opts.haloAlpha, dprCap: opts.dprCap
+      });
+    } catch (e) {
+      field = null;
+      if (root.console && root.console.warn) root.console.warn(String(e && e.message || e));
+    }
+    if (!field) {
+      host.removeChild(canvas);
+      return unsupported();
     }
 
     var theme = opts.theme || "auto";
     function light() {
       if (theme === "light") return 1;
       if (theme === "dark") return 0;
-      var dt = root.document.documentElement.getAttribute("data-theme");
-      return dt === "light" ? 1 : 0;
+      return autoLight();
     }
+
+    /* setTime() pins THIS field's clock. The module clock is shared, and a
+       second animating field keeps it moving, so a pinned instance has to
+       carry its own time and its own rim-light angles or the next frame
+       walks it forward. */
+    var pinned = null, pinAng = [0, 0, 0, 0];
 
     var inst = {
       animate: false,
-      draw: function (t, drift) { field.render(t, angles, light(), drift); }
+      draw: function (t, drift) {
+        var ang = angles;
+        if (pinned !== null) { t = pinned; drift = (pinned % 32) / 32; ang = pinAng; }
+        field.render(t, ang, light(), drift);
+      }
     };
     mounted.push(inst);
     bindVisibility();
+    bindTheme();
 
     var mq = root.matchMedia ? root.matchMedia("(prefers-reduced-motion: reduce)") : null;
-    var frozen = false;                 /* setTime() pins the clock for captures */
 
     function applyMotion() {
       /* reduced motion substitutes a still frame, not a slowed animation */
-      if (frozen || (mq && mq.matches)) {
+      if (pinned !== null || (mq && mq.matches)) {
         inst.animate = false;
-        if (!frozen) setClock(STILL_T);
+        if (pinned === null) setClock(STILL_T);
         if (!wantsFrames()) stopLoop();
         renderAll();
       } else {
@@ -599,16 +701,16 @@ void main(){
       canvas: canvas,
       supported: true,
       setTheme: function (t) { theme = t || "auto"; renderAll(); },
-      /* deterministic captures: pin the shared clock and redraw */
+      /* deterministic captures: pin this field's clock and redraw */
       setTime: function (s) {
-        frozen = true;
+        pinned = Number(s) || 0;
+        for (var k = 0; k < 4; k++) pinAng[k] = BUBBLE_OM[k] * pinned;
         inst.animate = false;
         if (!wantsFrames()) stopLoop();
-        setClock(Number(s) || 0);
         renderAll();
       },
       /* release a pinned clock and animate again (unless reduced motion) */
-      resume: function () { frozen = false; applyMotion(); },
+      resume: function () { pinned = null; applyMotion(); },
       render: function () { renderAll(); },
       destroy: function () {
         var i = mounted.indexOf(inst);
@@ -620,6 +722,7 @@ void main(){
         field.dispose();
         if (!wantsFrames()) stopLoop();
         unbindVisibility();
+        unbindTheme();
       }
     };
   }

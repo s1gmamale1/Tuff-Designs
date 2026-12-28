@@ -129,7 +129,21 @@ Contrast was computed with WCAG 2.x relative luminance over the token values; th
 
 **Scope the text substitution to every themed subtree, not only `.app-shell`.** Sheets and dialogs (`.sheet-overlay`) are rendered as siblings *after* the shell, so a substitution set only on `.app-shell` misses them, and their light eyebrows, metadata and footer fall back to 3.44. Set it on `.app-shell, .sheet-overlay` (and on any other portal root).
 
-**Chart series and axis labels (dashboard layer).** A brand accent is fine as a *line, arc, bar or legend dot* — those are non-text graphics and need 3:1, not 4.5:1. It is **not** fine as 11–12px tick or label text: `#67a7ff` and `#ff9a0f` measure roughly 2:1 on white. Axis ticks use `--axis-pct` / `--axis-count` instead (light `#0062cc` / `#9a4500`, dark `#67a7ff` / `#ff9a0f`, each ≥6:1 on its own background). These figures are computed from the token hex values; they have not been measured in a rendered DOM.
+**Chart series and axis labels (dashboard layer).** A line, arc, bar or legend dot is a non-text graphic, so its threshold is 3:1, not 4.5:1 — but the brand accents only clear that in **dark** mode, and the raw hue is never acceptable as tick text.
+
+| Hue | On the dark card `#1a1820` | On a white card | Light-theme graphic to use instead |
+|---|---|---|---|
+| azure `#67a7ff` | 7.15 | **2.46** | `#0062cc` (5.80) |
+| amber `#ff9a0f` | 8.27 | **2.13** | `#9a4500` (6.51) |
+| violet `#bc82f3` | 6.38 | **2.75** | `#7a3bc4` (6.46) |
+| coral `#ff646a` | 6.09 | **2.88** | `#c32b4f` (5.56) |
+
+- **Dark theme:** the brand hues pass as graphics (≥6:1 on `--surface`, ≥5.2:1 on `--surface-2`, ≥4.7:1 on the `--track` an arc sits in). Keep them.
+- **Light theme:** they do **not** pass — against the `--track` `#e5e5ea` behind a donut arc or a share bar they are worse still (1.69–2.30). Swap in the column above (each ≥4.4:1 even on the track). This is a correction to the approved sample, which draws its light-theme donut arcs and series lines in the raw brand hue: it has not been applied to the mockup.
+- **Never as text.** 11–12px ticks and labels are small text. Axis ticks use `--axis-pct` / `--axis-count` (light `#0062cc` / `#9a4500`, dark `#67a7ff` / `#ff9a0f`, each ≥6:1 on its own background).
+- **Colour is never the only channel anyway.** Every series carries its name and unit in the legend, every donut slice its name, count and share as text, and every chart an `aria-label` — so a slice stays identifiable even where its arc is the weakest thing on the card.
+
+These ratios are computed from the token hex values against the flat card colours; they have not been measured in a rendered DOM, and a tinted or glass background underneath will change them.
 
 Everything else is kept as the source has it: radii, spacing, type sizes and weights, glass, orb, aurora, pill shapes, shadows and motion. Status is never colour alone, because the pill always carries its text label — and in the dashboard layer, neither is a series: it carries its name and its unit in the legend, and the chart carries an `aria-label`.
 
